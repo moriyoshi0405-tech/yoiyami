@@ -1,0 +1,39 @@
+/** 題の画面、部屋づくり、役えらび、結果。 */
+import { inviteUrl } from '../net/link.js';
+import { COLOR_NAMES, COLORS, freeColor, newCode, PHRASES, readCode, readName } from '../net/protocol.js';
+
+const $ = (s) => document.querySelector(s), css = (c) => `#${COLORS[c].toString(16).padStart(6, '0')}`;
+/**
+ * @param {{prefix:string, local:boolean, enter:(solo:boolean, code:string, who:object)=>Promise<number[]>, leave:()=>Promise<void>, start:(o:object)=>void, get:()=>{match:object}|null, sound:object, ui:()=>void}} o
+ */
+export function lobby(o) {
+  // 盤遊びに置くと、ほかのゲームと保存場所が共通になる。名前の前にゲームの印を付ける
+  const keep = (k, v) => { try { localStorage.setItem(`${o.prefix}_${k}`, v); } catch { /* 保存できない設定 */ } }, kept = (k) => { try { return localStorage.getItem(`${o.prefix}_${k}`); } catch { return null; } }, num = (k, d, m) => { const v = Number(kept(k) ?? d); return Number.isInteger(v) && v >= 0 && v <= m ? v : d; };
+  const S = { page: 'title', color: num('color', 0, 7), level: num('level', 1, 2), mates: num('mates', 2, 3), want: 'g', solo: false, busy: false }, pages = ['title', 'join', 'setup', 'end', 'menu', 'help']; let back = 'title';
+  const show = (p) => { if (p === 'help') back = S.page; S.page = p; for (const q of pages) $(`#${q}`).hidden = q !== p; if (p === 'setup') draw(); o.ui(); };
+  const press = (id, v) => { for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.v === String(v)); };
+  COLORS.forEach((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.style.background = css(i); b.title = COLOR_NAMES[i]; b.setAttribute('aria-label', `色：${COLOR_NAMES[i]}`); b.addEventListener('click', () => { S.color = i; keep('color', i); const m = o.get()?.match; if (m?.net.who) { m.net.who.color = i; m.net.sent = ''; } draw(); }); $('#colors').append(b); });
+  PHRASES.forEach((p, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = p; b.addEventListener('click', () => { o.get()?.match.net.say(i); $('#say').hidden = true; }); $('#say').append(b); });
+  /** 待ち合わせの画面を、今の部屋の様子に合わせる。 */
+  const draw = () => {
+    const m = o.get()?.match, all = m?.net.code ? m.wants() : [], hunter = all.some((p) => p.want === 'k'); if (m) m.want = S.want; press('#role', S.want); press('#level', S.level); $('#code-row').hidden = S.solo || !m?.net.code; $('#members').hidden = S.solo; $('#ai').hidden = hunter; [...$('#colors').children].forEach((b, i) => b.setAttribute('aria-pressed', i === S.color)); if (!m?.net.code) return;
+    $('#room').textContent = m.net.code; $('#members').replaceChildren(...all.map((p) => { const li = document.createElement('li'), i = document.createElement('i'), s = document.createElement('small'); i.style.background = css(p.color ?? 0); s.textContent = p.want === 'k' ? '追う' : '逃げる'; li.append(i, `${p.name ?? ''}${p.mine ? '（自分）' : ''}`, s); return li; })); // 名前は必ず文字として入れる(innerHTML は使わない)
+    const people = all.length - (hunter ? 1 : 0), max = Math.max(0, Math.min(3, 4 - people)), min = people ? 0 : 1; for (const b of $('#mates-n').children) b.disabled = Number(b.dataset.v) > max || Number(b.dataset.v) < min; press('#mates-n', Math.max(min, Math.min(max, S.mates)));
+    if (!S.busy) $('#setup-note').textContent = m.phase === 'play' || m.phase === 'count' ? '試合の途中です。' : S.solo ? (S.want === 'k' ? 'コンピューターの子どもたちを追いかけます。' : Math.min(max, S.mates) ? '' : '仲間なしのときは、額から自分で3回まで抜け出せます。ろうそくも少なめです。') : !m.net.online ? '通信が切れています。つながり直すのを待っています。' : all.length < 2 ? '招待リンクを送って、友だちを待とう。一人で始めることもできます。' : hunter ? '追いたい人が何人かいるときは、くじ引きで1人に決まります。' : 'だれも追わないので、額主はコンピューターがやります。';
+  };
+  const go = async (solo, code) => {
+    if (S.busy) return; if (!code) { $('#join-note').textContent = '部屋コードは6文字です。'; return; } S.busy = true; S.solo = solo; const name = readName($('#who').value); if (!solo) { keep('name', name); $('#who').value = name; } $('#join-note').textContent = 'つないでいます…';
+    try { const taken = await o.enter(solo, code, { name: solo ? (kept('name') ?? 'あなた') : name, color: S.color }); if (!solo) { const c = freeColor(taken, S.color); S.color = c; const n = o.get().match.net; n.who.color = c; n.sent = ''; const u = new URL(location.href); u.searchParams.set('room', code); history.replaceState(null, '', u); } $('#join-note').textContent = ''; S.busy = false; if (S.page === 'title' || S.page === 'join') show('setup'); } catch (e) { $('#join-note').textContent = /[ぁ-ん]/.test(e.message) ? e.message : 'つながりませんでした。この場所からは通信できないか、通信が切れています。'; console.warn('room', e.message); S.busy = false; }
+  };
+  const quit = async () => { await o.leave(); const u = new URL(location.href); u.searchParams.delete('room'); history.replaceState(null, '', u); show('title'); }, on = (id, fn) => $(id).addEventListener('click', () => { o.sound.start(); fn(); });
+  on('#go-solo', () => go(true, 'SOLO22')); on('#go-room', () => show('join')); on('#go-help', () => show('help')); on('#make', () => go(false, newCode())); $('#enter').addEventListener('submit', (e) => { e.preventDefault(); o.sound.start(); go(false, readCode($('#code').value)); }); for (const b of document.querySelectorAll('.back')) b.addEventListener('click', () => show(S.page === 'help' ? back : 'title'));
+  for (const b of $('#role').children) b.addEventListener('click', () => { S.want = b.dataset.v; draw(); }); for (const b of $('#level').children) b.addEventListener('click', () => { S.level = Number(b.dataset.v); keep('level', S.level); draw(); }); for (const b of $('#mates-n').children) b.addEventListener('click', () => { S.mates = Number(b.dataset.v); keep('mates', S.mates); draw(); });
+  on('#start', () => o.start({ mates: S.mates, level: S.level })); on('#leave', quit); on('#end-leave', quit); on('#quit', quit); on('#again', () => { o.get()?.match.back(); show('setup'); }); on('#resume', () => show('play')); on('#m-help', () => show('help')); on('#mute', () => { $('#mute').textContent = o.sound.toggle() ? '音を消す' : '音を出す'; }); const bright = (v) => { S.bright = v; keep('bright', v); $('#bright').textContent = v ? '画面の明るさをもどす' : '画面を明るくする'; o.bright(v); }; on('#bright', () => bright(S.bright ? 0 : 1)); bright(num('bright', 0, 1)); on('#menu-b', () => show('menu')); on('#talk-b', () => { $('#say').hidden = !$('#say').hidden; });
+  $('#copy').addEventListener('click', async () => { const url = inviteUrl(location.href, o.get().match.net.code, o.local), here = /^(localhost|127\.|\[::1\])/.test(location.hostname); try { await navigator.clipboard.writeText(url); $('#setup-note').textContent = here ? 'コピーしました。いまの場所はこのMacの中なので、このMacでだけ開けます。' : '招待リンクをコピーしました。'; } catch { $('#setup-note').textContent = url; } });
+  $('#who').value = kept('name') ?? ''; $('#code').value = readCode(new URLSearchParams(location.search).get('room')); return { S, show, draw, go };
+}
+/** 結果の画面。 @param {object} m Match */
+export function results(m) {
+  const r = m.round, e = r.end, tally = r.tally, all = e.out >= e.of, mine = m.me?.role === 'keeper', t = Math.max(0, Math.round((e.t - r.run) / 1000)); $('#end-over').textContent = `${Math.floor(t / 60)}分${t % 60}秒`; $('#end h2').textContent = all ? '全員、夜の外へ' : e.out ? `${e.out}人が、外へ出た` : 'みんな、絵にもどった'; $('#end-text').textContent = mine ? (all ? '子どもたちは、みんな逃げてしまった。館の壁に、からの額だけが残った。' : e.out ? `${e.of}人のうち${e.of - e.out}人を、額にもどした。` : '館の絵は、すべて元どおりになった。') : all ? '灯のともった館をあとに、全員で門を抜けた。' : e.out ? `${e.of}人のうち${e.out}人が門を抜けた。次は全員で。` : '灯が足りないまま、夜が終わった。';
+  $('#end-list').replaceChildren(...m.guests.map((g) => { const li = document.createElement('li'), i = document.createElement('i'), n = document.createElement('span'), s = document.createElement('em'), q = tally.get(g.id) ?? { lit: 0, saved: 0 }; i.style.background = css(g.color ?? 0); n.textContent = g.name ?? ''; s.textContent = `${r.escaped(g.id) || g.st === 'e' ? '脱出' : '絵の中'}　灯${q.lit}　助けた${q.saved}`; li.append(i, n, s); return li; }));
+}
