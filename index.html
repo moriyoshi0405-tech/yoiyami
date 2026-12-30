@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0e16"><meta name="apple-mobile-web-app-capable" content="yes"><title>宵闇の館</title>
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./src/ui/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/"}}</script>
+</head>
+<body>
+<canvas id="view"></canvas><div id="veil"></div><div id="tags"></div>
+
+<div id="hud" hidden>
+  <div id="task"><div id="count"></div><p id="tip" aria-live="polite"></p><ul id="mates"></ul></div>
+  <div id="corner"><canvas id="plan"></canvas><p id="clock"></p><div id="small"><button id="talk-b" class="mini" type="button" aria-label="ひとこと">ひとこと</button><button id="menu-b" class="mini" type="button" aria-label="メニュー">≡</button></div><div id="say" hidden></div></div>
+  <div id="peeks" hidden><button id="prev" class="key" type="button" aria-label="前の絵">◀</button><p id="where"></p><button id="next" class="key" type="button" aria-label="次の絵">▶</button></div>
+  <div id="pad">
+    <button id="b-c" class="key" type="button"></button>
+    <button id="b-b" class="key" type="button"></button>
+    <button id="b-a" class="key big" type="button"><i id="ring"></i><span></span></button>
+  </div>
+  <p id="keys"></p>
+</div>
+<div id="news" role="status"></div><div id="big" role="status"></div><div id="stick" hidden><i></i></div>
+
+<section id="title" class="page">
+  <div class="head"><p class="over">絵の子たちの夜</p><h1>宵闇の館</h1><p class="lead">額縁の頭をもつ館の主から逃げて、<br>灯をともし、門から全員で抜け出そう。</p></div>
+  <div class="go"><button id="go-solo" class="btn main" type="button">ひとりで遊ぶ</button><button id="go-room" class="btn" type="button">友だちと遊ぶ</button><button id="go-help" class="btn line" type="button">遊びかた</button></div>
+  <div id="load"><i></i><p>館の灯を落としています…</p></div>
+</section>
+
+<section id="join" class="sheet" aria-label="友だちと遊ぶ" hidden>
+  <h2>友だちと遊ぶ</h2>
+  <label for="who">名前</label><input id="who" maxlength="12" autocomplete="off" placeholder="旅人">
+  <button id="make" class="btn main" type="button">新しい部屋を作る</button>
+  <form id="enter"><label for="code">または、部屋コード（6文字）</label><div class="row"><input id="code" maxlength="12" autocomplete="off" autocapitalize="characters"><button class="btn" type="submit">入る</button></div></form>
+  <p class="note" id="join-note" role="status"></p><button class="btn line back" type="button">もどる</button>
+</section>
+
+<section id="setup" class="sheet" aria-label="したく" hidden>
+  <div id="code-row"><p>部屋コード</p><b id="room"></b><button id="copy" class="btn" type="button">招待リンク</button></div>
+  <ul id="members"></ul>
+  <h2>役</h2><div class="pick" id="role"><button type="button" data-v="g"><b>逃げる</b><span>絵の子</span></button><button type="button" data-v="k"><b>追う</b><span>額主</span></button></div>
+  <h2>外套の色</h2><div id="colors"></div>
+  <div id="ai"><h2>額主の強さ</h2><div class="pick" id="level"><button type="button" data-v="0">やさしい</button><button type="button" data-v="1">ふつう</button><button type="button" data-v="2">こわい</button></div></div>
+  <h2>コンピューターの仲間</h2><div class="pick" id="mates-n"><button type="button" data-v="0">なし</button><button type="button" data-v="1">1人</button><button type="button" data-v="2">2人</button><button type="button" data-v="3">3人</button></div>
+  <p class="note" id="setup-note" role="status"></p>
+  <div class="row foot"><button id="start" class="btn main" type="button">はじめる</button><button id="leave" class="btn line" type="button">やめる</button></div>
+</section>
+
+<section id="end" class="sheet" aria-label="結果" hidden><p class="over" id="end-over"></p><h2></h2><p id="end-text"></p><ul id="end-list"></ul><div class="row foot"><button id="again" class="btn main" type="button">もう一度</button><button id="end-leave" class="btn line" type="button">題にもどる</button></div></section>
+<section id="menu" class="sheet" aria-label="メニュー" hidden><h2>ひと休み</h2><p class="note" id="menu-note"></p><button id="resume" class="btn main" type="button">つづける</button><button id="mute" class="btn" type="button">音を消す</button><button id="bright" class="btn" type="button">画面を明るくする</button><button id="m-help" class="btn" type="button">遊びかた</button><button id="quit" class="btn line" type="button">この回をやめる</button></section>
+<section id="help" class="sheet" aria-label="遊びかた" hidden>
+  <h2>遊びかた</h2>
+  <h3>逃げる「絵の子」</h3>
+  <ul><li>大広間の<b>暖炉</b>に近づくと、手燭に火がつきます。</li><li>火を持って<b>大燭台</b>のそばで「ともす」。決まった数をともすと、門のかがり火に火を移せるようになります。2つともせば門が開きます。</li><li><b>走ると火は消えます。</b>消えたら、暖炉か、ともした燭台か、火を持った仲間のそばへ。</li><li>炎が<b>青くふるえたら</b>、額主が近くにいます。</li><li>1回さわられると墨が付き、もう1回で額の中へ。仲間が火を持って絵の前に立つと、呼びもどせます。墨は噴水で洗うか、仲間にふいてもらえます。</li><li>壁の低い<b>すきま</b>は、額主には通れません。扉は閉められます。洋服だんすやカーテンに隠れられます。</li></ul>
+  <h3>追う「額主」</h3>
+  <ul><li>走る足音は、<b>波紋</b>になって壁ごしに見えます。火の明かりは遠くからでも見えます。</li><li>「つかむ」で手をのばします。からぶりすると、少し動きが止まります。</li><li>「夜風」は前の火を吹き消し、「耳をすます」は、動いている全員の足音を見せます。</li></ul>
+  <h3>動かしかた</h3>
+  <ul><li>スマホ: 左がわで動く（大きく引くと走る、少しだけ倒すとしのび足）。右がわをなぞって見回す。</li><li>パソコン: WASDで動く、マウスで見回す、Shiftで走る、Cでしのび足、Eで手を使う、Qで火を消す。額主は、クリックでつかむ、Fで夜風、Rで耳をすます。</li></ul>
+  <button class="btn main back" type="button">とじる</button>
+</section>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
